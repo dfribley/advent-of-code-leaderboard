@@ -11,8 +11,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      upload_url: ${{ steps.check_release.outputs.upload_url || steps.create_release.outputs.upload_url }}
     steps:
       - name: Check for Existing Release
         id: check_release
@@ -23,11 +21,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          if output=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --json uploadUrl 2>&1); then
-            upload_url=$(jq -er '.uploadUrl | select(type == "string" and length > 0)' <<< "$output")
+          if output=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json id 2>&1); then
             echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "upload_url=$upload_url" >> "$GITHUB_OUTPUT"
           elif [[ "$output" == *"release not found"* ]]; then
             echo "exists=false" >> "$GITHUB_OUTPUT"
           else
@@ -55,14 +50,6 @@ jobs:
             --title "Release $TAG" \
             --generate-notes \
             --notes-start-tag "$latest_tag"
-
-          upload_url=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-            --json uploadUrl --jq '.uploadUrl | select(type == "string" and length > 0)')
-          if [[ -z "$upload_url" ]]; then
-            echo "Release $TAG was created, but its upload URL could not be retrieved." >&2
-            exit 1
-          fi
-          echo "upload_url=$upload_url" >> "$GITHUB_OUTPUT"
 
   build_release:
     name: Build Release
@@ -107,28 +94,22 @@ jobs:
           
           if [ "${{ matrix.runtime }}" == "win-x64" ]; then
             release_asset="${release_name}.zip"
-            release_asset_type="application/zip"
-
             7z a -tzip "${release_asset}" "./${release_name}/*"
           else
             release_asset="${release_name}.tar.gz"
-            release_asset_type="application/gzip"
-
             tar czvf "${release_asset}" "$release_name"
           fi
 
           echo "asset_name=${release_asset}" >> $GITHUB_OUTPUT
-          echo "release_asset_type=${release_asset_type}" >> $GITHUB_OUTPUT
 
-      - name: Upload artifact
-        uses: actions/upload-release-asset@v1
+      - name: Upload artifacts
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ needs.create_release.outputs.upload_url }}
-          asset_path: ./${{ steps.pack.outputs.asset_name }}
-          asset_name: ${{ steps.pack.outputs.asset_name }}
-          asset_content_type: ${{ steps.pack.outputs.release_asset_type }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "./${{ steps.pack.outputs.asset_name }}"
 
   update_homebrew_tap:
     name: Update Homebrew Tap
