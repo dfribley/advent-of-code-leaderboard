@@ -9,8 +9,14 @@ using Spectre.Console.Cli;
 
 namespace AoC.Leaderboard.Cli.Commands.Show;
 
-public class ShowLeaderboardCommand : AsyncCommand<GlobalOptions>
+public class ShowLeaderboardCommand : AsyncCommand<ShowLeaderboardCommand.Settings>
 {
+    public class Settings : GlobalOptions
+    {
+        [CommandOption("--full")]
+        public bool ShowFullLeaderboard { get; set; }
+    }
+    
     private readonly IMediator _mediator;
     private readonly SetContextCommand _setContextCommand;
 
@@ -20,7 +26,7 @@ public class ShowLeaderboardCommand : AsyncCommand<GlobalOptions>
         _setContextCommand = setContextCommand;
     }
 
-    public async override Task<int> ExecuteAsync(CommandContext context, GlobalOptions settings, CancellationToken cancellationToken)
+    public override async Task<int> ExecuteAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         try
         {
@@ -33,10 +39,12 @@ public class ShowLeaderboardCommand : AsyncCommand<GlobalOptions>
 
         var leaderboard = await _mediator.Send(new GetLeaderboard(), cancellationToken);
 
-        var table = new Table() { Border = TableBorder.Minimal };
+        var table = new Table { Border = TableBorder.Minimal };
+        
         table.AddColumns("Place", "Score", "Stars", "Player");
 
         var rows = leaderboard.Players
+            .Where(p => settings.ShowFullLeaderboard || p.LocalScore > 0)
             .OrderByDescending(p => p.LocalScore)
             .ToArray();
 

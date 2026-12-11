@@ -4,7 +4,7 @@ namespace AoC.Leaderboard.Cli.Commands.Options;
 
 public class GlobalOptions : CommandSettings
 {
-    [CommandOption("-e|--eventId")]
+    [CommandOption("-e|--event")]
     public string EventId { get; set; }
 
     [CommandOption("-l|--leaderboard")]
